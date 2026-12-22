@@ -61,6 +61,11 @@ func NewCandleSeries(subject string, values []float64) (*CandleSeries, error) {
 	if subject == "" {
 		return nil, errors.New("subject must not be empty")
 	}
+	pair, err := ParseTradingPair(subject)
+	if err != nil {
+		return nil, err
+	}
+	subject = pair.String()
 	if utf8.RuneCountInString(subject) > 100 {
 		return nil, errors.New("subject must not exceed 100 characters")
 	}
@@ -80,10 +85,11 @@ func NewCandleSeries(subject string, values []float64) (*CandleSeries, error) {
 }
 
 func (s CandleSeries) Validate() error {
-	if strings.TrimSpace(s.Subject) == "" {
-		return errors.New("subject must not be empty")
+	pair, err := ParseTradingPair(s.Subject)
+	if err != nil {
+		return err
 	}
-	if utf8.RuneCountInString(strings.TrimSpace(s.Subject)) > 100 {
+	if utf8.RuneCountInString(pair.String()) > 100 {
 		return errors.New("subject must not exceed 100 characters")
 	}
 	if len(s.Values) < MinCount || len(s.Values) > MaxCount {

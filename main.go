@@ -123,20 +123,14 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	subject = strings.TrimSpace(subject)
-	if subject == "" {
-		fmt.Fprintln(stderr, "помилка виклику: --subject не може бути порожнім")
+	pair, err := analyzer.ParseTradingPair(subject)
+	if err != nil {
+		fmt.Fprintf(stderr, "помилка виклику: --subject: %v\n", err)
 		return 2
 	}
-	if runeCount(subject) > 100 {
-		fmt.Fprintln(stderr, "помилка виклику: --subject не може перевищувати 100 символів")
-		return 2
-	}
+	subject = pair.String()
 
-	var (
-		values []float64
-		err    error
-	)
+	var values []float64
 	if setFlags["seed"] {
 		values, err = cryptocandles.GenerateWithSeed(count, subject, seed)
 	} else {
@@ -170,10 +164,6 @@ func optionOccurrences(args []string, name string) int {
 		}
 	}
 	return count
-}
-
-func runeCount(value string) int {
-	return len([]rune(value))
 }
 
 func printTopHelp(w io.Writer, program string) {
