@@ -1,0 +1,356 @@
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Звіт аналізу криптовалютних свічок</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: Arial, Helvetica, sans-serif;
+            color: #202938;
+            background: #f3f5f8;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 32px 16px;
+            line-height: 1.6;
+        }
+
+        main {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 32px;
+            background: #ffffff;
+            border-radius: 14px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+        }
+
+        h1, h2 {
+            color: #172b4d;
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 28px;
+        }
+
+        h2 {
+            margin-top: 32px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #dce2ea;
+            font-size: 20px;
+        }
+
+        .metadata {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 12px;
+            margin: 24px 0;
+        }
+
+        .metadata-item, .stat {
+            padding: 16px;
+            background: #f3f6fa;
+            border-radius: 9px;
+            overflow-wrap: anywhere;
+        }
+
+        .metadata-item strong, .stat strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #526174;
+            font-size: 13px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+        }
+
+        .stat span {
+            font-size: 21px;
+            font-weight: bold;
+            color: #173f75;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+        }
+
+        th, td {
+            padding: 11px 12px;
+            border-bottom: 1px solid #e2e7ee;
+            text-align: left;
+        }
+
+        th {
+            background: #edf2f8;
+            color: #263b55;
+        }
+
+        tbody tr:nth-child(even) {
+            background: #f8f9fb;
+        }
+
+        .note {
+            padding: 14px 16px;
+            background: #f3f6fa;
+            border-left: 4px solid #4778b8;
+            border-radius: 5px;
+        }
+
+        .muted {
+            color: #637083;
+            font-size: 13px;
+        }
+
+        footer {
+            margin-top: 36px;
+            padding-top: 16px;
+            border-top: 1px solid #dce2ea;
+            color: #637083;
+            font-size: 13px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 12px 8px;
+            }
+
+            main {
+                padding: 18px 12px;
+            }
+
+            h1 {
+                font-size: 23px;
+            }
+
+            table {
+                font-size: 13px;
+            }
+
+            th, td {
+                padding: 8px 6px;
+            }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Звіт аналізу криптовалютних свічок</h1>
+
+    <p class="muted">
+        Навчальна лабораторна робота № 4. Варіант 15.
+    </p>
+
+    <h2>1. Інформація про набір даних</h2>
+
+    <div class="metadata">
+        <div class="metadata-item">
+            <strong>Торгова пара</strong>
+            {{.Subject}}
+        </div>
+        <div class="metadata-item">
+            <strong>Варіант</strong>
+            {{.Variant}}
+        </div>
+        <div class="metadata-item">
+            <strong>Одиниця вимірювання</strong>
+            {{.Unit}}
+        </div>
+        <div class="metadata-item">
+            <strong>Режим роботи</strong>
+            {{.Mode}}
+        </div>
+        <div class="metadata-item">
+            <strong>Джерело генерації</strong>
+            {{.Generator}}
+        </div>
+        <div class="metadata-item">
+            <strong>Початкове значення генератора</strong>
+            {{.Seed}}
+        </div>
+        <div class="metadata-item">
+            <strong>Час генерації даних</strong>
+            {{.GeneratedAt}}
+        </div>
+        <div class="metadata-item">
+            <strong>Час створення звіту</strong>
+            {{.ReportAt}}
+        </div>
+    </div>
+
+    <h2>2. Статистичні показники</h2>
+
+    <div class="stats">
+        <div class="stat">
+            <strong>Кількість спостережень</strong>
+            <span>{{.Statistics.Count}}</span>
+        </div>
+        <div class="stat">
+            <strong>Сума</strong>
+            <span>{{printf "%.2f" .Statistics.Sum}} {{.Unit}}</span>
+        </div>
+        <div class="stat">
+            <strong>Мінімум</strong>
+            <span>{{printf "%.2f" .Statistics.Min}} {{.Unit}}</span>
+        </div>
+        <div class="stat">
+            <strong>Максимум</strong>
+            <span>{{printf "%.2f" .Statistics.Max}} {{.Unit}}</span>
+        </div>
+        <div class="stat">
+            <strong>Середнє значення</strong>
+            <span>{{printf "%.2f" .Statistics.Avg}} {{.Unit}}</span>
+        </div>
+    </div>
+
+    <h2>3. Усі значення набору даних</h2>
+
+    <table>
+        <thead>
+        <tr>
+            <th>№</th>
+            <th>Значення</th>
+            <th>Одиниця вимірювання</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{range .Values}}
+        <tr>
+            <td>{{.Position}}</td>
+            <td>{{printf "%.2f" .Value}}</td>
+            <td>{{$.Unit}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+
+    <h2>4. Зміни між спостереженнями</h2>
+
+    <div class="stats">
+        <div class="stat">
+            <strong>Зростання</strong>
+            <span>{{.Analysis.Rises}}</span>
+        </div>
+        <div class="stat">
+            <strong>Спадання</strong>
+            <span>{{.Analysis.Falls}}</span>
+        </div>
+        <div class="stat">
+            <strong>Однакові значення</strong>
+            <span>{{.Analysis.Equal}}</span>
+        </div>
+        <div class="stat">
+            <strong>Максимальна зміна</strong>
+            <span>{{printf "%.2f" .Analysis.MaxChange}} {{.Unit}}</span>
+        </div>
+    </div>
+
+    <h2>5. Розподіл за категоріями</h2>
+
+    <table>
+        <thead>
+        <tr>
+            <th>Категорія</th>
+            <th>Діапазон, {{.Unit}}</th>
+            <th>Кількість</th>
+            <th>Частка</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{range .Categories}}
+        <tr>
+            <td>{{.Name}}</td>
+            <td>{{.Range}}</td>
+            <td>{{.Count}}</td>
+            <td>{{printf "%.1f" .Pct}}%</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+
+    <h2>6. Частота появи значень</h2>
+
+    {{if .Frequencies}}
+    <table>
+        <thead>
+        <tr>
+            <th>Значення, {{.Unit}}</th>
+            <th>Кількість появ</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{range .Frequencies}}
+        <tr>
+            <td>{{printf "%.2f" .Value}}</td>
+            <td>{{.Count}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="note">Дані про частоту появи значень відсутні.</p>
+    {{end}}
+
+    <h2>7. Повторювані значення</h2>
+
+    {{if .Repeated}}
+    <table>
+        <thead>
+        <tr>
+            <th>Значення, {{.Unit}}</th>
+            <th>Кількість повторень</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{range .Repeated}}
+        <tr>
+            <td>{{printf "%.2f" .Value}}</td>
+            <td>{{.Count}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="note">У наборі даних повторюваних значень немає.</p>
+    {{end}}
+
+    <h2>8. Методика обчислень</h2>
+
+    <p>
+        Сума визначається додаванням усіх спостережень.
+        Середнє арифметичне обчислюється діленням суми на кількість
+        спостережень. Мінімум і максимум — найменше та найбільше
+        значення набору відповідно.
+    </p>
+
+    <p>
+        Частка категорії визначається як відношення кількості
+        значень цієї категорії до загальної кількості спостережень,
+        помножене на 100%.
+    </p>
+
+    <p class="note">
+        У звіті грошові значення округлено до двох знаків після
+        коми, а частки категорій — до одного знака після коми.
+        Округлення використовується лише для відображення.
+    </p>
+
+    <footer>
+        Звіт сформовано програмою crypto-candles-analyzer.
+        Усі дані відображають навчальний набір криптовалютних цін.
+    </footer>
+</main>
+</body>
+</html>
