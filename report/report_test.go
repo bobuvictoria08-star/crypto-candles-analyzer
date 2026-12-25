@@ -69,7 +69,7 @@ func TestRender(t *testing.T) {
 	}
 }
 
-func TestRenderEscapesSubject(t *testing.T) {
+func TestRenderEscapesUntrustedMetadata(t *testing.T) {
 	d := dataset.Dataset{
 		SchemaVersion: dataset.SchemaVersion,
 		Variant:       dataset.VariantNumber,
@@ -156,5 +156,126 @@ func TestReportDataJSONFields(t *testing.T) {
 
 	if len(encoded) == 0 {
 		t.Fatal("JSON encoding returned empty result")
+	}
+}
+
+func TestRenderLongestValidSubject(t *testing.T) {
+	subject := "ABCDEFGHIJ-BCDEFGHIJ2"
+
+	values := []float64{10000, 20000, 30000, 40000, 50000}
+
+	d := dataset.Dataset{
+		SchemaVersion: dataset.SchemaVersion,
+		Variant:       dataset.VariantNumber,
+		Subject:       subject,
+		Unit:          dataset.Unit,
+		Generator:     "online",
+		GeneratedAt:   time.Now().UTC(),
+		Values:        values,
+	}
+
+	series, err := analyzer.NewCandleSeries(d.Subject, d.Values)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	analysis, err := series.Analyze()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := Render(d, analysis, "online", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	html := string(output)
+
+	if !strings.Contains(html, subject) {
+		t.Fatal("longest valid subject was not found in HTML")
+	}
+
+	if !strings.Contains(html, "overflow-wrap: anywhere") {
+		t.Fatal("CSS wrapping rule was not found")
+	}
+}
+
+func TestRenderZeroCountCategories(t *testing.T) {
+	d := dataset.Dataset{
+		SchemaVersion: dataset.SchemaVersion,
+		Variant:       dataset.VariantNumber,
+		Subject:       "BTC-USDT",
+		Unit:          dataset.Unit,
+		Generator:     "online",
+		GeneratedAt:   time.Now().UTC(),
+		Values:        []float64{10000, 11000, 12000, 13000, 14000},
+	}
+
+	series, err := analyzer.NewCandleSeries(d.Subject, d.Values)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	analysis, err := series.Analyze()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := Render(d, analysis, "online", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	html := string(output)
+
+	for _, category := range analysis.Categories {
+		if !strings.Contains(html, category.Name) {
+			t.Errorf("category %q is missing from HTML", category.Name)
+		}
+
+		if category.Count == 0 && !strings.Contains(
+			html,
+			category.Name+"</td>",
+		) {
+			t.Errorf("zero-count category %q is not displayed", category.Name)
+		}
+	}
+}
+
+func TestRenderWithoutRepeatedValues(t *testing.T) {
+	d := dataset.Dataset{
+		SchemaVersion: dataset.SchemaVersion,
+		Variant:       dataset.VariantNumber,
+		Subject:       "BTC-USDT",
+		Unit:          dataset.Unit,
+		Generator:     "online",
+		GeneratedAt:   time.Now().UTC(),
+		Values:        []float64{11000, 22000, 33000, 44000, 55000},
+	}
+
+	series, err := analyzer.NewCandleSeries(d.Subject, d.Values)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	analysis, err := series.Analyze()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(analysis.Repeated) != 0 {
+		t.Fatal("expected no repeated values")
+	}
+
+	output, err := Render(d, analysis, "online", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(
+		string(output),
+		"У наборі даних повторюваних значень немає.",
+	) {
+		t.Fatal("missing message about absence of repeated values")
 	}
 }
