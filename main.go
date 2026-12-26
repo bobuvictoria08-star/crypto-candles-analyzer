@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -23,6 +24,18 @@ const (
 	unit          = "USD"
 )
 
+type RepeatEntry struct {
+	Price     float64 `json:"price"`
+	Count     int     `json:"count"`
+	Positions []int   `json:"positions"`
+}
+
+type RepeatsReport struct {
+	Subject string        `json:"subject"`
+	Unit    string        `json:"unit"`
+	Repeats []RepeatEntry `json:"repeats"`
+}
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -37,6 +50,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "analyze":
 		return runAnalyze(args[1:], stdout, stderr)
+	case "export-repeats":
+		return runExportRepeats(args[1:], stdout, stderr)
 	case "help":
 		return runHelp(args[1:], stdout, stderr)
 	case "version":
@@ -54,13 +69,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func runHelp(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 1 || (len(args) == 1 && args[0] != "analyze") {
-		fmt.Fprintln(stderr, "помилка виклику: help приймає тільки необов'язковий аргумент analyze")
+	if len(args) > 1 ||
+		(len(args) == 1 && args[0] != "analyze" && args[0] != "export-repeats") {
+		fmt.Fprintln(stderr, "помилка виклику: help приймає тільки analyze або export-repeats")
 		return 2
 	}
 
 	if len(args) == 1 {
-		printAnalyzeHelp(stdout, os.Args[0])
+		if args[0] == "analyze" {
+			printAnalyzeHelp(stdout, os.Args[0])
+		} else {
+			printExportRepeatsHelp(stdout, os.Args[0])
+		}
 	} else {
 		printTopHelp(stdout, os.Args[0])
 	}
@@ -285,7 +305,6 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	// Спочатку готуємо всі результати в пам'яті.
 	var jsonData []byte
 	if setFlags["save"] {
 		jsonData, err = data.ToJSON()
@@ -304,7 +323,6 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	// JSON записується першим.
 	if setFlags["save"] {
 		if err := writeNewFile(save, jsonData); err != nil {
 			fmt.Fprintf(stderr, "помилка збереження JSON: %v\n", err)
@@ -314,7 +332,6 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "JSON-файл збережено: %s\n", save)
 	}
 
-	// Після JSON записуємо HTML.
 	if setFlags["report"] {
 		if err := writeNewFile(reportPath, htmlData); err != nil {
 			if setFlags["save"] {
@@ -336,6 +353,121 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "\nРежим роботи: %s\n", mode)
 	printAnalysis(stdout, data.Subject, result)
 
+	return 0
+}
+
+func runExportRepeats(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help") {
+		printExportRepeatsHelp(stdout, os.Args[0])
+		return 0
+	}
+
+	for _, arg := range args {
+		if arg == "-h" || arg == "-help" || arg == "--help" {
+			fmt.Fprintln(stderr, "помилка виклику: довідка не приймає інших аргументів")
+			return 2
+		}
+	}
+
+	fs := flag.NewFlagSet("export-repeats", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	var input string
+	var output string
+
+	fs.StringVar(&input, "input", "", "")
+	fs.StringVar(&output, "output", "", "")
+
+	for _, name := range []string{"input", "output"} {
+		if optionOccurrences(args, name) > 1 {
+			fmt.Fprintf(stderr, "помилка виклику: прапорець --%s вказано більше одного разу\n", name)
+			return 2
+		}
+	}
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printExportRepeatsHelp(stdout, os.Args[0])
+			return 0
+		}
+		fmt.Fprintf(stderr, "помилка виклику: %v\n", err)
+		return 2
+	}
+
+	if fs.NArg() != 0 {
+		fmt.Fprintf(stderr, "помилка виклику: зайві аргументи: %s\n", strings.Join(fs.Args(), " "))
+		return 2
+	}
+
+	setFlags := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) {
+		setFlags[f.Name] = true
+	})
+
+	if !setFlags["input"] || !setFlags["output"] {
+		fmt.Fprintln(stderr, "помилка виклику: потрібно вказати --input і --output")
+		return 2
+	}
+
+	if input == "" || output == "" {
+		fmt.Fprintln(stderr, "помилка виклику: шляхи до файлів не можуть бути порожніми")
+		return 2
+	}
+
+	if samePath(input, output) {
+		fmt.Fprintln(stderr, "помилка виклику: вхідний і вихідний файли не можуть збігатися")
+		return 2
+	}
+
+	data, err := dataset.Load(input)
+	if err != nil {
+		fmt.Fprintf(stderr, "помилка читання вхідного файлу: %v\n", err)
+		return 1
+	}
+
+	positionsByPrice := make(map[float64][]int)
+	order := make([]float64, 0, len(data.Values))
+
+	for i, price := range data.Values {
+		if _, exists := positionsByPrice[price]; !exists {
+			order = append(order, price)
+		}
+		positionsByPrice[price] = append(positionsByPrice[price], i+1)
+	}
+
+	repeats := make([]RepeatEntry, 0)
+
+	for _, price := range order {
+		positions := positionsByPrice[price]
+		if len(positions) > 1 {
+			repeats = append(repeats, RepeatEntry{
+				Price:     price,
+				Count:     len(positions),
+				Positions: positions,
+			})
+		}
+	}
+
+	report := RepeatsReport{
+		Subject: data.Subject,
+		Unit:    data.Unit,
+		Repeats: repeats,
+	}
+
+	content, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		fmt.Fprintf(stderr, "помилка формування JSON: %v\n", err)
+		return 1
+	}
+
+	content = append(content, '\n')
+
+	if err := writeNewFile(output, content); err != nil {
+		fmt.Fprintf(stderr, "помилка запису файлу: %v\n", err)
+		return 1
+	}
+
+	fmt.Fprintf(stdout, "JSON-звіт повторів збережено: %s\n", output)
 	return 0
 }
 
@@ -411,9 +543,10 @@ func printTopHelp(w io.Writer, program string) {
 	fmt.Fprintf(w, "Назва програми: %s\n", filepath.Base(program))
 	fmt.Fprintf(w, "Варіант %d: %s\n", variantNumber, variantTitle)
 	fmt.Fprintln(w, "Підкоманди:")
-	fmt.Fprintln(w, "  analyze  Аналіз криптовалютних свічок")
-	fmt.Fprintln(w, "  help     Показати довідку")
-	fmt.Fprintln(w, "  version  Показати версію")
+	fmt.Fprintln(w, "  analyze         Аналіз криптовалютних свічок")
+	fmt.Fprintln(w, "  export-repeats  Експорт повторюваних цін")
+	fmt.Fprintln(w, "  help            Показати довідку")
+	fmt.Fprintln(w, "  version         Показати версію")
 }
 
 func printAnalyzeHelp(w io.Writer, program string) {
@@ -435,6 +568,16 @@ func printAnalyzeHelp(w io.Writer, program string) {
 	fmt.Fprintln(w, "  --save     Шлях для збереження JSON (тільки online)")
 	fmt.Fprintln(w, "  --input    Шлях до JSON-файлу (тільки offline, за замовчуванням dataset.json)")
 	fmt.Fprintln(w, "  --report   Шлях для збереження HTML-звіту (online та offline)")
+}
+
+func printExportRepeatsHelp(w io.Writer, program string) {
+	fmt.Fprintf(w, "Назва програми: %s\n", filepath.Base(program))
+	fmt.Fprintf(w, "Варіант %d: %s\n", variantNumber, variantTitle)
+	fmt.Fprintln(w, "Використання:")
+	fmt.Fprintln(w, "  export-repeats --input <dataset.json> --output <repeats.json>")
+	fmt.Fprintln(w, "Прапорці:")
+	fmt.Fprintln(w, "  --input   Шлях до вхідного JSON-файлу")
+	fmt.Fprintln(w, "  --output  Шлях до вихідного JSON-звіту")
 }
 
 func printAnalysis(w io.Writer, subject string, result analyzer.CandleAnalysis) {
